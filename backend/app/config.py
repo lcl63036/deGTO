@@ -2,7 +2,12 @@
 import os
 
 APP_HOST = os.getenv("APP_HOST", "0.0.0.0")
-APP_PORT = int(os.getenv("APP_PORT", "8003"))
+# Render 等平台通过 PORT 注入端口，优先使用
+APP_PORT = int(os.getenv("PORT") or os.getenv("APP_PORT", "8003"))
+
+# 访问门禁：固定令牌（留空则每次启动随机生成）、入口别名
+ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
+GATE_ALIAS = os.getenv("GATE_ALIAS", "depoker").strip("/") or "depoker"
 
 # ---------------- 房间规则 ----------------
 MIN_PLAYERS = 3

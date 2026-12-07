@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import APP_HOST, APP_PORT
+from .config import ACCESS_TOKEN, APP_HOST, APP_PORT, GATE_ALIAS
 from .room import Room
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -69,9 +69,9 @@ MANAGER = ConnectionManager()
 ROOM = Room(MANAGER)
 
 # ---------------- 访问门禁：URL 后缀校验（不使用 cookie / 浏览器缓存） ----------------
-# 固定入口后缀：访问 /depoker 即可进入地址生成页（可改成任意英文后缀）
-GATE_ALIAS = "depoker"
-_GATE = {"token": secrets.token_urlsafe(16)}
+# 入口后缀由 GATE_ALIAS 环境变量控制，默认 /depoker
+# 令牌优先读取 ACCESS_TOKEN，保证服务重启后访问地址不变
+_GATE = {"token": ACCESS_TOKEN or secrets.token_urlsafe(16)}
 # 临时免校验入口：仅 2026-12-05 当天有效，过期自动失效
 TEMP_OPEN_PATH = "/open-9k3x7m2q"
 TEMP_OPEN_UNTIL = datetime(2026, 12, 5, 23, 59, 59)
