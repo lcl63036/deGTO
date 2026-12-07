@@ -6,7 +6,6 @@ __pycache__/
 # 构建与打包产物
 backend/build/
 backend/dist/
-frontend/dist/
 frontend/node_modules/
 
 # 运行日志
