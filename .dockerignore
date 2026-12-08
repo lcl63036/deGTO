@@ -1,4 +1,4 @@
-.git
+﻿.git
 .gitignore
 .trae
 .vscode
@@ -7,7 +7,6 @@ backend/build
 backend/dist
 backend/__pycache__
 frontend/node_modules
-frontend/dist
 logs
 *.log
 .env
