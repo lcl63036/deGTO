@@ -1,12 +1,23 @@
 """全局配置：房间规则、底分等级、机器人策略与积分分配。"""
 import os
+from pathlib import Path
 
 APP_HOST = os.getenv("APP_HOST", "0.0.0.0")
 # Render 等平台通过 PORT 注入端口，优先使用
 APP_PORT = int(os.getenv("PORT") or os.getenv("APP_PORT", "8003"))
 
-# 访问门禁：固定令牌（留空则每次启动随机生成）、入口别名
-ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
+
+def _read_admin_token():
+    """管理口令文件：backend/admin_token.txt（环境变量未配置时使用）。"""
+    path = Path(__file__).resolve().parent.parent / "admin_token.txt"
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+# 管理口令：环境变量 ACCESS_TOKEN 优先，其次读取 admin_token.txt
+ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip() or _read_admin_token()
 GATE_ALIAS = os.getenv("GATE_ALIAS", "depoker").strip("/") or "depoker"
 # 部署模式：1=本机直连放行（开发/内网），0=公网部署（关闭本机直通与公网管理入口）
 LOCAL_DIRECT = os.getenv("LOCAL_DIRECT", "1") == "1"

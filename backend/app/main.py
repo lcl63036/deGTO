@@ -174,16 +174,16 @@ GATE_HTML = """<!DOCTYPE html>
   }
 
   async function load() {
+    if (!pwd) { showAuth(); return; }
     $('url').textContent = '加载中…';
     $('tip').textContent = '';
     try {
       const r = await fetch(BASE + '/api/current?token=' + encodeURIComponent(pwd), { cache: 'no-store' });
       if (r.status === 401) {
-        const hadPwd = !!pwd;
         pwd = '';
         try { localStorage.removeItem(PWD_KEY); } catch (e) {}
         showAuth();
-        if (hadPwd) $('tip').textContent = '管理口令不正确';
+        $('tip').textContent = '管理口令不正确';
         return;
       }
       const d = await r.json();
@@ -330,8 +330,8 @@ def gate_alias_page():
 
 
 def _admin_ok(request: Request, token: str) -> bool:
-    """房主管理口令校验：本机直连或口令等于 ACCESS_TOKEN。"""
-    return _is_local_host(request.headers.get("host")) or (bool(ACCESS_TOKEN) and token == ACCESS_TOKEN)
+    """房主管理口令校验：本地和公网一致，必须口令正确。"""
+    return bool(ACCESS_TOKEN) and token == ACCESS_TOKEN
 
 
 @app.get(f"/{GATE_ALIAS}/api/current")
