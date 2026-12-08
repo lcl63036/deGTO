@@ -88,16 +88,13 @@ def _hour_token(offset=0):
 
 
 def current_token():
-    """当前小时的入口后缀，整点自动更换；房主固定令牌始终有效。"""
+    """当前小时的入口后缀，整点自动更换。"""
     return _hour_token(0)
 
 
 def _token_valid(key):
-    if not key:
-        return False
-    if ACCESS_TOKEN and key == ACCESS_TOKEN:
-        return True
-    return key == _hour_token(0)
+    """只有当前小时的入口后缀有效；ACCESS_TOKEN 仅作为管理口令，不再是入口。"""
+    return bool(key) and key == _hour_token(0)
 
 
 def _is_local_host(host):
@@ -139,7 +136,7 @@ GATE_HTML = """<!DOCTYPE html>
 <body>
   <div class="card">
     <h1>房主入口</h1>
-    <p>输入管理口令后显示当前小时的邀请链接。链接每小时整点自动更换，旧链接失效；已进入房间的玩家刷新、断线重连不受影响。</p>
+    <p>输入管理口令后点击「获取最新链接」查看当前可用的邀请链接。链接每小时整点自动更换，旧链接失效；已进入房间的玩家刷新、断线重连不受影响。</p>
     <div id="auth">
       <input id="pwd" type="password" placeholder="管理口令" autocomplete="current-password">
       <div class="row">
@@ -147,12 +144,13 @@ GATE_HTML = """<!DOCTYPE html>
       </div>
     </div>
     <div id="panel" style="display:none">
-      <div class="url" id="url">获取中…</div>
+      <div class="url" id="url">点击下方按钮获取</div>
       <div class="row">
-        <button class="primary" id="open">直接进入</button>
+        <button class="primary" id="getlink">获取最新链接</button>
         <button id="copy">复制链接</button>
       </div>
       <div class="row">
+        <button class="primary" id="open">直接进入</button>
         <button id="force" class="danger">强行结束对局</button>
       </div>
     </div>
@@ -204,6 +202,7 @@ GATE_HTML = """<!DOCTYPE html>
     try { localStorage.setItem(PWD_KEY, pwd); } catch (e) {}
     load();
   };
+  $('getlink').onclick = load;
   $('pwd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('login').click(); });
   $('open').onclick = () => { if (current) location.href = current; };
   $('copy').onclick = async () => {
@@ -231,7 +230,6 @@ GATE_HTML = """<!DOCTYPE html>
     }
   };
   load();
-  setInterval(load, 60000);
 </script>
 </body>
 </html>"""
@@ -404,7 +402,7 @@ INVITE_HTML = """<!DOCTYPE html>
     <p>链接每小时整点自动更换，旧链接自动失效。已进入房间的玩家刷新、断线重连不受影响。</p>
     <div class="url" id="url">__URL__</div>
     <button onclick="copyLink()">复制链接</button>
-    <div class="tip" id="tip">页面每分钟自动刷新，整点后会显示新链接</div>
+    <div class="tip" id="tip">刷新页面后显示最新链接</div>
   </div>
 <script>
   const link = document.getElementById('url').textContent;
@@ -424,7 +422,6 @@ INVITE_HTML = """<!DOCTYPE html>
       document.body.removeChild(ta);
     }
   }
-  setTimeout(() => location.reload(), 60000);
 </script>
 </body>
 </html>"""
