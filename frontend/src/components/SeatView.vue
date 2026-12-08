@@ -76,12 +76,20 @@ let floatSeq = 0
 let floatTimer = null
 let chatTimer = null
 const chatText = ref('')
+const chatIsEmoji = ref(false)
+
+// 纯表情消息用更大字号展示
+function isEmojiOnly(text) {
+  const t = (text || '').trim()
+  return !!t && t.length <= 16 && !/[A-Za-z\u4e00-\u9fa5]/.test(t) && /\p{Emoji}/u.test(t)
+}
 
 // 常用语气泡：显示 4.5 秒后自动消失
 watch(() => props.chat && props.chat.id, (id) => {
   if (!id) return
   sfx('chat')
   chatText.value = props.chat.text || ''
+  chatIsEmoji.value = isEmojiOnly(chatText.value)
   clearTimeout(chatTimer)
   chatTimer = setTimeout(() => { chatText.value = '' }, 4500)
 })
@@ -164,7 +172,7 @@ onBeforeUnmount(() => {
   >
     <div class="seat-no" v-if="!seat.occupied">{{ seat.seat + 1 }}号</div>
     <template v-if="seat.occupied">
-      <div class="seat-action chat" v-if="chatText">{{ chatText }}</div>
+      <div class="seat-action chat" :class="{ emoji: chatIsEmoji }" v-if="chatText">{{ chatText }}</div>
       <div class="seat-profile">
         <div
           class="avatar-wrap"

@@ -1,4 +1,5 @@
 """全局配置：房间规则、底分等级、机器人策略与积分分配。"""
+import json
 import os
 from pathlib import Path
 
@@ -21,6 +22,46 @@ ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip() or _read_admin_token()
 GATE_ALIAS = os.getenv("GATE_ALIAS", "depoker").strip("/") or "depoker"
 # 部署模式：1=本机直连放行（开发/内网），0=公网部署（关闭本机直通与公网管理入口）
 LOCAL_DIRECT = os.getenv("LOCAL_DIRECT", "1") == "1"
+
+# ---------------- 常用语 / 表情配置 ----------------
+# 独立配置文件：backend/chat_config.json，修改后重启服务生效
+CHAT_CONFIG_PATH = os.getenv("CHAT_CONFIG_PATH", "").strip() or str(
+    Path(__file__).resolve().parent.parent / "chat_config.json"
+)
+DEFAULT_CHAT_CONFIG = {
+    "quick_chats": [
+        "搞快点！", "认真了！", "我真服了呀!", "nice fold!", "埋伏一手~",
+        "想偷我的鸡？", "运气不错！", "打得不错！", "我有牌！", "Fold 早了!", "送你了！",
+        "这你Raise我？",
+    ],
+    "emojis": ["🤣", "😎", "🤭", "🤩", "😏","😄", "😡", "🤬", "😭", "🥹",
+               "🤔", "🥱", "🐟", "🤡", "🤦‍♂️", "6️⃣", "❓", "✌️"],
+}
+
+
+def _clean_list(values, limit):
+    """过滤非字符串与空串，并限制数量。"""
+    if not isinstance(values, list):
+        return []
+    return [v.strip() for v in values if isinstance(v, str) and v.strip()][:limit]
+
+
+def load_chat_config():
+    try:
+        data = json.loads(Path(CHAT_CONFIG_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    quick = _clean_list(data.get("quick_chats"), 40)
+    emojis = _clean_list(data.get("emojis"), 60)
+    return {
+        "quick_chats": quick or DEFAULT_CHAT_CONFIG["quick_chats"],
+        "emojis": emojis or DEFAULT_CHAT_CONFIG["emojis"],
+    }
+
+
+CHAT_CONFIG = load_chat_config()
 
 # ---------------- 房间规则 ----------------
 MIN_PLAYERS = 3

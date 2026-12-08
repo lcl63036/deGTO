@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import ACCESS_TOKEN, APP_HOST, APP_PORT, GATE_ALIAS, LOCAL_DIRECT
+from .config import ACCESS_TOKEN, APP_HOST, APP_PORT, CHAT_CONFIG, GATE_ALIAS, LOCAL_DIRECT
 from .room import Room
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -355,6 +355,7 @@ async def access_gate(request: Request, call_next):
         or path.startswith("/assets/")
         or path == TEMP_OPEN_PATH
         or path == "/api/health"
+        or path == "/api/chat_config"
     )
     if not allowed:
         # 根路径与其他未匹配路径一律拒绝
@@ -524,6 +525,12 @@ def open_entry(key: str, request: Request):
 @app.get("/api/health")
 def health():
     return {"ok": True, "phase": ROOM.phase, "players": len(ROOM.players)}
+
+
+@app.get("/api/chat_config")
+def chat_config():
+    """常用语与表情：来自 backend/chat_config.json，改动后重启服务生效。"""
+    return CHAT_CONFIG
 
 
 @app.get("/api/room")

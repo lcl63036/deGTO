@@ -761,11 +761,21 @@ button { font-family: inherit; cursor: pointer; }
   border-color: #2563eb;
   color: #fff;
 }
+.seat-action.chat.emoji {
+  font-size: 24px;
+  line-height: 1.15;
+  padding: 2px 10px;
+  top: -28px;
+}
 .chat-wrap {
   position: fixed;
   right: 12px;
   bottom: calc(176px + env(safe-area-inset-bottom));
   z-index: 40;
+}
+.chat-buttons {
+  display: flex;
+  gap: 6px;
 }
 .chat-trigger {
   width: 26px;
@@ -781,13 +791,15 @@ button { font-family: inherit; cursor: pointer; }
   transition: transform 0.1s ease;
 }
 .chat-trigger:active { transform: scale(0.92); background: #f1f5f9; }
-.chat-menu {
+.emoji-trigger { font-size: 13px; line-height: 1; }
+/* 常用语与表情面板共用同一套容器与按钮风格 */
+.chat-menu,
+.emoji-menu {
   position: absolute;
   right: 0;
   bottom: 32px;
   width: 226px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 6px;
   padding: 8px;
   background: #fff;
@@ -795,9 +807,15 @@ button { font-family: inherit; cursor: pointer; }
   border-radius: 12px;
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.20);
 }
-.chat-menu button {
-  font-size: 12px;
-  padding: 7px 4px;
+.chat-menu { grid-template-columns: 1fr 1fr; }
+.emoji-menu { grid-template-columns: repeat(6, 1fr); }
+.chat-menu button,
+.emoji-menu button {
+  min-height: 30px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
   background: #f8fafc;
@@ -806,13 +824,18 @@ button { font-family: inherit; cursor: pointer; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.chat-menu button:active { background: #e2e8f0; }
+.chat-menu button { font-size: 12px; }
+.emoji-menu button { font-size: 17px; line-height: 1; }
+.chat-menu button:active,
+.emoji-menu button:active { background: #e2e8f0; }
 [data-theme="dark"] .chat-trigger { background: #1f2735; border-color: #3a4a61; color: #cbd5e1; }
-[data-theme="dark"] .chat-menu { background: #1b2130; border-color: #2f3a4d; }
-[data-theme="dark"] .chat-menu button { background: #232b3a; border-color: #334158; color: #cbd5e1; }
+[data-theme="dark"] .chat-menu,
+[data-theme="dark"] .emoji-menu { background: #1b2130; border-color: #2f3a4d; }
+[data-theme="dark"] .chat-menu button,
+[data-theme="dark"] .emoji-menu button { background: #232b3a; border-color: #334158; color: #cbd5e1; }
 .seat-action {
   position: absolute;
-  top: -10px; left: 50%;
+  top: -20px; left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
   font-size: 12px;
@@ -1840,28 +1863,30 @@ button { font-family: inherit; cursor: pointer; }
   position: absolute;
   top: 36px;
   right: 8px;
-  z-index: 14;
-  min-width: 156px;
-  padding: 7px 10px;
+  z-index: 90;
+  min-width: 168px;
+  padding: 8px 10px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.98);
   border: 1px solid #fca5a5;
   box-shadow: 0 6px 18px rgba(190, 18, 60, 0.18);
   text-align: center;
 }
 .kv-title { font-size: 11px; font-weight: 800; color: #b91c1c; }
 .kv-counts { margin-top: 2px; font-size: 10px; font-weight: 700; color: #64748b; }
-.kv-actions { display: flex; gap: 6px; margin-top: 6px; }
+.kv-actions { display: flex; gap: 6px; margin-top: 7px; }
 .kv-actions button {
   flex: 1;
+  min-height: 30px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   padding: 4px 0;
   border: 1px solid transparent;
 }
 .kv-yes { background: #dc2626; color: #fff; }
 .kv-no { background: #f1f5f9; color: #475569; border-color: #e2e8f0 !important; }
+.kv-done { margin-top: 6px; font-size: 11px; font-weight: 700; color: #2563eb; }
 
 /* 点击头像互动菜单 */
 .seat-menu-mask {

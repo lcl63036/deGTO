@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { state, act, getLastHand, leaveTable, resetRoom, revealFold, sendChat, approveJoin, rejectJoin, interact, castKickVote, togglePreFold } from '../store'
 import { fmt, mmss } from '../fmt'
 import { sfx } from '../sfx'
@@ -288,16 +288,42 @@ function setPotBet(ratio) {
   buzz()
 }
 
-// 常用语快捷聊天
-const QUICK_CHATS = [
+// 常用语 / 表情快捷聊天：内容来自后端 /api/chat_config（backend/chat_config.json）
+const QUICK_CHATS = ref([
   '搞快点！', '认真了！', '我真服了呀!', 'nice fold!', '埋伏一手~',
   '想偷我的鸡？', '运气不错！', '打得不错！', '我有牌！', 'Fold 早了!', '送你了！',
   '这你Raise我？'
-]
+])
+const EMOJIS = ref(['👍', '😂', '😭', '😎', '🤔', '🔥', '🌹', '💩', '😱', '😡', '🤝', '🫡'])
+onMounted(async () => {
+  try {
+    const r = await fetch('/api/chat_config', { cache: 'no-store' })
+    if (!r.ok) return
+    const d = await r.json()
+    if (Array.isArray(d.quick_chats) && d.quick_chats.length) QUICK_CHATS.value = d.quick_chats
+    if (Array.isArray(d.emojis) && d.emojis.length) EMOJIS.value = d.emojis
+  } catch (e) {
+    /* 接口不可用时使用内置默认值 */
+  }
+})
 const chatOpen = ref(false)
+const emojiOpen = ref(false)
+function toggleChat() {
+  chatOpen.value = !chatOpen.value
+  if (chatOpen.value) emojiOpen.value = false
+}
+function toggleEmoji() {
+  emojiOpen.value = !emojiOpen.value
+  if (emojiOpen.value) chatOpen.value = false
+}
 function sendQuickChat(text) {
   sendChat(text)
   chatOpen.value = false
+  buzz()
+}
+function sendEmoji(emoji) {
+  sendChat(emoji)
+  emojiOpen.value = false
   buzz()
 }
 
@@ -507,7 +533,12 @@ const voteLeft = computed(() => {
   if (!vote.value) return 0
   return Math.max(0, Math.ceil(vote.value.deadline - state.now / 1000))
 })
+// 本轮投票的本地选择，用于立即反馈并防止重复点击
+const myChoice = ref(null)
+watch(() => vote.value && vote.value.id, () => { myChoice.value = null })
 function castVote(yes) {
+  if (myChoice.value) return
+  myChoice.value = yes ? 'yes' : 'no'
   castKickVote(yes)
   buzz()
 }
@@ -591,9 +622,12 @@ watch(() => state.entIntro, (v) => {
       <div class="kick-vote-bar" v-if="vote">
         <div class="kv-title">投票请出 {{ seatLabel(vote.target_seat) }} · {{ voteLeft }}s</div>
         <div class="kv-counts">已同意 {{ vote.yes.length }} / {{ vote.eligible.length }}（过半即通过）</div>
-        <div class="kv-actions" v-if="room.me_can_vote">
+        <div class="kv-actions" v-if="room.me_can_vote && !myChoice">
           <button class="kv-yes" @click="castVote(true)">同意</button>
           <button class="kv-no" @click="castVote(false)">拒绝</button>
+        </div>
+        <div class="kv-done" v-else-if="myChoice">
+          已投 {{ myChoice === 'yes' ? '同意' : '拒绝' }}，等待其他玩家
         </div>
       </div>
 
@@ -822,13 +856,19 @@ watch(() => state.entIntro, (v) => {
     </div>
 
     <div class="chat-wrap" v-if="me.seated">
-      <button class="chat-trigger" aria-label="常用语" @click="chatOpen = !chatOpen">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="currentColor"/>
-        </svg>
-      </button>
+      <div class="chat-buttons">
+        <button class="chat-trigger" aria-label="常用语" @click="toggleChat">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="currentColor"/>
+          </svg>
+        </button>
+        <button class="chat-trigger emoji-trigger" aria-label="表情" @click="toggleEmoji">🙂</button>
+      </div>
       <div class="chat-menu" v-if="chatOpen">
         <button v-for="t in QUICK_CHATS" :key="t" @click="sendQuickChat(t)">{{ t }}</button>
+      </div>
+      <div class="emoji-menu" v-if="emojiOpen">
+        <button v-for="e in EMOJIS" :key="e" @click="sendEmoji(e)">{{ e }}</button>
       </div>
     </div>
   </div>
