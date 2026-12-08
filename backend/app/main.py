@@ -1,8 +1,11 @@
 """FastAPI 入口：WebSocket 对局通道 + 前端静态资源托管。"""
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import secrets
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -68,18 +71,33 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 MANAGER = ConnectionManager()
 ROOM = Room(MANAGER)
 
-# ---------------- 访问门禁：URL 后缀校验（不使用 cookie / 浏览器缓存） ----------------
-# 入口后缀由 GATE_ALIAS 环境变量控制，默认 /depoker
-# 令牌优先读取 ACCESS_TOKEN，保证服务重启后访问地址不变
-_GATE = {"token": ACCESS_TOKEN or secrets.token_urlsafe(16)}
+# ---------------- 访问门禁：URL 后缀每小时自动轮换 ----------------
+# 固定 ACCESS_TOKEN 作为房主永久入口；朋友入口按小时派生，整点自动失效。
+# 已连接过的玩家 uid 会记录在内存中，刷新/断线重连不受整点换链接影响。
+_GATE_SECRET = ACCESS_TOKEN or secrets.token_urlsafe(16)
+AUTHED_UIDS: set[str] = set()
 # 临时免校验入口：仅 2026-12-05 当天有效，过期自动失效
 TEMP_OPEN_PATH = "/open-9k3x7m2q"
 TEMP_OPEN_UNTIL = datetime(2026, 12, 5, 23, 59, 59)
 
 
+def _hour_token(offset=0):
+    bucket = int(time.time() // 3600) + offset
+    digest = hmac.new(_GATE_SECRET.encode(), f"gate:{bucket}".encode(), hashlib.sha256).hexdigest()
+    return digest[:16]
+
+
 def current_token():
-    """服务端保存的访问后缀，仅在服务重启或手动重新生成后变化。"""
-    return _GATE["token"]
+    """当前小时的入口后缀，整点自动更换；房主固定令牌始终有效。"""
+    return _hour_token(0)
+
+
+def _token_valid(key):
+    if not key:
+        return False
+    if ACCESS_TOKEN and key == ACCESS_TOKEN:
+        return True
+    return key == _hour_token(0)
 
 
 def _is_local_host(host):
@@ -87,13 +105,6 @@ def _is_local_host(host):
         return False
     name = (host or "").split(":")[0].lower()
     return name in ("127.0.0.1", "localhost")
-
-
-def _gate_ok(ws):
-    """WebSocket 连接校验：前端把页面 URL 的后缀作为 key 参数带上。"""
-    if _is_local_host(ws.headers.get("host")):
-        return True
-    return ws.query_params.get("key") == current_token()
 
 
 GATE_HTML = """<!DOCTYPE html>
@@ -253,6 +264,7 @@ async def access_gate(request: Request, call_next):
         or (LOCAL_DIRECT and path.rstrip("/") == gate_root)
         or (LOCAL_DIRECT and path.startswith(gate_root + "/api/"))
         or path.startswith("/access/")
+        or path.startswith("/invite/")
         or path.startswith("/assets/")
         or path == TEMP_OPEN_PATH
         or path == "/api/health"
@@ -286,18 +298,18 @@ def gate_alias_page():
 
 @app.get(f"/{GATE_ALIAS}/api/current")
 def gate_current(request: Request):
-    """只返回当前访问地址，不重新生成（仅服务重启或手动刷新时才变化）。"""
+    """只返回当前小时的访问地址。"""
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
-    return {"url": f"{proto}://{host}/access/{_GATE['token']}"}
+    return {"url": f"{proto}://{host}/access/{current_token()}"}
 
 
 @app.get(f"/{GATE_ALIAS}/api/refresh")
 def gate_refresh(request: Request):
-    _GATE["token"] = secrets.token_urlsafe(16)
+    """入口已改为每小时自动轮换，这里直接返回当前小时的地址。"""
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
-    return {"url": f"{proto}://{host}/access/{_GATE['token']}"}
+    return {"url": f"{proto}://{host}/access/{current_token()}"}
 
 
 @app.post(f"/{GATE_ALIAS}/api/force_end")
@@ -306,18 +318,81 @@ async def gate_force_end(request: Request):
     await ROOM.force_reset()
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
-    return {"url": f"{proto}://{host}/access/{_GATE['token']}"}
+    return {"url": f"{proto}://{host}/access/{current_token()}"}
 
 
 @app.get("/access/{token}")
 def gate_enter(token: str):
-    # 直接比对 URL 后缀与服务端保存的后缀，不写 cookie
-    if token != current_token():
-        return HTMLResponse(GATE_EXPIRED_HTML, status_code=403)
+    # 页面本身始终返回，真正的校验在 WebSocket 握手阶段：
+    # 链接过期后页面能打开，但未认证的设备连不上牌局。
     index = FRONTEND_DIST / "index.html"
     if not index.exists():
         return JSONResponse({"detail": "前端资源未构建，请先执行 npm run build"}, status_code=404)
     return FileResponse(str(index))
+
+
+INVITE_HTML = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>邀请链接</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #171a20; color: #e8eef7; font-family: system-ui, -apple-system, sans-serif; }
+  .box { width: min(92vw, 560px); padding: 28px; border-radius: 16px; background: #22262e;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+  h1 { margin: 0 0 8px; font-size: 20px; }
+  p { margin: 0 0 18px; color: #9aa6b8; font-size: 13px; line-height: 1.6; }
+  .url { padding: 12px 14px; border-radius: 10px; background: #171a20; color: #f5c76a;
+    font-size: 13px; word-break: break-all; border: 1px solid #333a46; }
+  button { margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 10px;
+    background: #3b82f6; color: #fff; font-size: 15px; cursor: pointer; }
+  button:active { opacity: .8; }
+  .tip { margin-top: 10px; font-size: 12px; color: #77839a; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>当前邀请链接</h1>
+    <p>链接每小时整点自动更换，旧链接自动失效。已进入房间的玩家刷新、断线重连不受影响。</p>
+    <div class="url" id="url">__URL__</div>
+    <button onclick="copyLink()">复制链接</button>
+    <div class="tip" id="tip">页面每分钟自动刷新，整点后会显示新链接</div>
+  </div>
+<script>
+  const link = document.getElementById('url').textContent;
+  function copyLink() {
+    const done = () => { document.getElementById('tip').textContent = '已复制'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(done, fallback);
+    } else {
+      fallback();
+    }
+    function fallback() {
+      const ta = document.createElement('textarea');
+      ta.value = link;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  }
+  setTimeout(() => location.reload(), 60000);
+</script>
+</body>
+</html>"""
+
+
+@app.get("/invite/{admin}", response_class=HTMLResponse)
+def invite_page(admin: str, request: Request):
+    # 仅房主可用固定 ACCESS_TOKEN 打开，用于获取当前小时的邀请链接
+    if not ACCESS_TOKEN or admin != ACCESS_TOKEN:
+        return HTMLResponse(GATE_FORBIDDEN_HTML, status_code=403)
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("host") or request.url.netloc
+    url = f"{proto}://{host}/access/{current_token()}"
+    return HTMLResponse(INVITE_HTML.replace("__URL__", url))
 
 
 @app.get("/api/health")
@@ -339,16 +414,12 @@ def room_info():
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
     await ws.accept()
-    if not _gate_ok(ws):
-        await ws.close(code=4003)
-        return
+    # 入口 key 有效，或该 uid 曾经成功进入过（刷新/重连不受整点换链接影响）
+    authed = _is_local_host(ws.headers.get("host")) or _token_valid(ws.query_params.get("key"))
     uid = None
     try:
         while True:
             raw = await ws.receive_text()
-            if not _gate_ok(ws):
-                await ws.close(code=4003)
-                return
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
@@ -363,6 +434,11 @@ async def ws_endpoint(ws: WebSocket):
                 new_uid = str(msg.get("uid") or "").strip()[:64]
                 if not new_uid:
                     new_uid = uuid.uuid4().hex
+                if not authed and new_uid not in AUTHED_UIDS:
+                    await ws.close(code=4003)
+                    return
+                authed = True
+                AUTHED_UIDS.add(new_uid)
                 if uid and uid != new_uid:
                     MANAGER.unregister(uid, ws)
                     await ROOM.mark_disconnected(uid)
