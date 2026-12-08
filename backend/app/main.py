@@ -131,72 +131,107 @@ GATE_HTML = """<!DOCTYPE html>
   button.danger { background:#fee2e2; border-color:#fecaca; color:#b91c1c; }
   button:active { transform:scale(.98); }
   .tip { margin-top:14px; font-size:12px; color:#94a3b8; min-height:16px; }
+  input { width:100%; height:44px; border-radius:12px; border:1px solid #dbe3ee; padding:0 12px;
+          font-size:14px; color:#0f172a; outline:none; }
+  input:focus { border-color:#2563eb; }
 </style>
 </head>
 <body>
   <div class="card">
-    <h1>临时访问地址</h1>
-    <p>本页显示当前访问地址；地址只在服务重启或点击「重新生成」后才更新，更新后旧地址立即失效。</p>
-    <div class="url" id="url">生成中…</div>
-    <div class="row">
-      <button class="primary" id="open">直接进入</button>
-      <button id="copy">复制地址</button>
+    <h1>房主入口</h1>
+    <p>输入管理口令后显示当前小时的邀请链接。链接每小时整点自动更换，旧链接失效；已进入房间的玩家刷新、断线重连不受影响。</p>
+    <div id="auth">
+      <input id="pwd" type="password" placeholder="管理口令" autocomplete="current-password">
+      <div class="row">
+        <button class="primary" id="login">确定</button>
+      </div>
     </div>
-    <div class="row">
-      <button id="regen">重新生成</button>
-    </div>
-    <div class="row">
-      <button id="force" class="danger">强行结束对局</button>
+    <div id="panel" style="display:none">
+      <div class="url" id="url">获取中…</div>
+      <div class="row">
+        <button class="primary" id="open">直接进入</button>
+        <button id="copy">复制链接</button>
+      </div>
+      <div class="row">
+        <button id="force" class="danger">强行结束对局</button>
+      </div>
     </div>
     <div class="tip" id="tip"></div>
   </div>
 <script>
   const BASE = location.pathname.endsWith('/') ? location.pathname.slice(0, -1) : location.pathname;
+  const PWD_KEY = 'gto_admin_pwd';
+  let pwd = (() => { try { return localStorage.getItem(PWD_KEY) || ''; } catch (e) { return ''; } })();
   let current = '';
+  const $ = (id) => document.getElementById(id);
+
+  function showAuth() {
+    $('auth').style.display = 'block';
+    $('panel').style.display = 'none';
+    $('pwd').focus();
+  }
+  function showPanel() {
+    $('auth').style.display = 'none';
+    $('panel').style.display = 'block';
+  }
+
   async function load() {
-    document.getElementById('url').textContent = '加载中…';
-    document.getElementById('tip').textContent = '';
+    if (!pwd) { showAuth(); return; }
+    $('url').textContent = '加载中…';
+    $('tip').textContent = '';
     try {
-      const r = await fetch(BASE + '/api/current', { cache: 'no-store' });
+      const r = await fetch(BASE + '/api/current?token=' + encodeURIComponent(pwd), { cache: 'no-store' });
+      if (r.status === 401) {
+        pwd = '';
+        try { localStorage.removeItem(PWD_KEY); } catch (e) {}
+        showAuth();
+        $('tip').textContent = '管理口令不正确';
+        return;
+      }
       const d = await r.json();
       current = d.url || '';
-      document.getElementById('url').textContent = current || '获取失败';
+      showPanel();
+      $('url').textContent = current || '获取失败';
     } catch (e) {
-      document.getElementById('url').textContent = '获取失败，请重试';
+      showPanel();
+      $('url').textContent = '获取失败，请重试';
     }
   }
-  async function gen() {
-    document.getElementById('url').textContent = '生成中…';
-    document.getElementById('tip').textContent = '';
-    try {
-      const r = await fetch(BASE + '/api/refresh', { cache: 'no-store' });
-      const d = await r.json();
-      current = d.url || '';
-      document.getElementById('url').textContent = current || '生成失败';
-      if (current) document.getElementById('tip').textContent = '旧地址已失效';
-    } catch (e) {
-      document.getElementById('url').textContent = '生成失败，请重试';
-    }
-  }
-  document.getElementById('open').onclick = () => { if (current) location.href = current; };
-  document.getElementById('copy').onclick = async () => {
-    if (!current) return;
-    try { await navigator.clipboard.writeText(current); document.getElementById('tip').textContent = '已复制'; }
-    catch (e) { document.getElementById('tip').textContent = '复制失败，请手动选择'; }
+
+  $('login').onclick = () => {
+    pwd = $('pwd').value.trim();
+    if (!pwd) return;
+    try { localStorage.setItem(PWD_KEY, pwd); } catch (e) {}
+    load();
   };
-  document.getElementById('regen').onclick = gen;
-  document.getElementById('force').onclick = async () => {
+  $('pwd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('login').click(); });
+  $('open').onclick = () => { if (current) location.href = current; };
+  $('copy').onclick = async () => {
+    if (!current) return;
+    try { await navigator.clipboard.writeText(current); $('tip').textContent = '已复制'; }
+    catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = current;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); $('tip').textContent = '已复制'; } catch (err) {}
+      document.body.removeChild(ta);
+    }
+  };
+  $('force').onclick = async () => {
     if (!confirm('确定强行结束当前对局？所有玩家会被请出牌桌，访问地址保持不变。')) return;
-    document.getElementById('tip').textContent = '正在结束对局…';
+    $('tip').textContent = '正在结束对局…';
     try {
-      const r = await fetch(BASE + '/api/force_end', { method: 'POST', cache: 'no-store' });
+      const r = await fetch(BASE + '/api/force_end?token=' + encodeURIComponent(pwd), { method: 'POST', cache: 'no-store' });
+      if (r.status === 401) { $('tip').textContent = '管理口令已失效，请刷新重试'; return; }
       await r.json();
-      document.getElementById('tip').textContent = '对局已结束，访问地址保持不变';
+      $('tip').textContent = '对局已结束，访问地址保持不变';
     } catch (e) {
-      document.getElementById('tip').textContent = '操作失败，请重试';
+      $('tip').textContent = '操作失败，请重试';
     }
   };
   load();
+  setInterval(load, 60000);
 </script>
 </body>
 </html>"""
@@ -261,8 +296,8 @@ async def access_gate(request: Request, call_next):
     # 本机直连、私密入口页、入口接口、访问页、静态资源与临时地址放行
     allowed = (
         _is_local_host(request.headers.get("host"))
-        or (LOCAL_DIRECT and path.rstrip("/") == gate_root)
-        or (LOCAL_DIRECT and path.startswith(gate_root + "/api/"))
+        or path.rstrip("/") == gate_root
+        or path.startswith(gate_root + "/api/")
         or path.startswith("/access/")
         or path.startswith("/invite/")
         or path.startswith("/assets/")
@@ -296,25 +331,36 @@ def gate_alias_page():
     return GATE_HTML
 
 
+def _admin_ok(request: Request, token: str) -> bool:
+    """房主管理口令校验：本机直连或口令等于 ACCESS_TOKEN。"""
+    return _is_local_host(request.headers.get("host")) or (bool(ACCESS_TOKEN) and token == ACCESS_TOKEN)
+
+
 @app.get(f"/{GATE_ALIAS}/api/current")
-def gate_current(request: Request):
-    """只返回当前小时的访问地址。"""
+def gate_current(request: Request, token: str = ""):
+    """返回当前小时的访问地址，需要房主管理口令。"""
+    if not _admin_ok(request, token):
+        return JSONResponse({"detail": "管理口令错误"}, status_code=401)
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
     return {"url": f"{proto}://{host}/access/{current_token()}"}
 
 
 @app.get(f"/{GATE_ALIAS}/api/refresh")
-def gate_refresh(request: Request):
+def gate_refresh(request: Request, token: str = ""):
     """入口已改为每小时自动轮换，这里直接返回当前小时的地址。"""
+    if not _admin_ok(request, token):
+        return JSONResponse({"detail": "管理口令错误"}, status_code=401)
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
     return {"url": f"{proto}://{host}/access/{current_token()}"}
 
 
 @app.post(f"/{GATE_ALIAS}/api/force_end")
-async def gate_force_end(request: Request):
+async def gate_force_end(request: Request, token: str = ""):
     """强制结束当前对局，访问地址保持不变（仅重启或手动重新生成时才更换）。"""
+    if not _admin_ok(request, token):
+        return JSONResponse({"detail": "管理口令错误"}, status_code=401)
     await ROOM.force_reset()
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
