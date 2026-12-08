@@ -174,16 +174,16 @@ GATE_HTML = """<!DOCTYPE html>
   }
 
   async function load() {
-    if (!pwd) { showAuth(); return; }
     $('url').textContent = '加载中…';
     $('tip').textContent = '';
     try {
       const r = await fetch(BASE + '/api/current?token=' + encodeURIComponent(pwd), { cache: 'no-store' });
       if (r.status === 401) {
+        const hadPwd = !!pwd;
         pwd = '';
         try { localStorage.removeItem(PWD_KEY); } catch (e) {}
         showAuth();
-        $('tip').textContent = '管理口令不正确';
+        if (hadPwd) $('tip').textContent = '管理口令不正确';
         return;
       }
       const d = await r.json();
