@@ -7,7 +7,7 @@ import logging
 import secrets
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -97,6 +97,44 @@ def _token_valid(key):
     return bool(key) and key == _hour_token(0)
 
 
+# 已进入过游戏的设备写入签名 cookie：整点换链接后刷新/重连仍可进入，外传旧链接的新设备无效
+SESSION_COOKIE = "gto_session"
+SESSION_MAX_AGE = 30 * 24 * 3600
+
+
+def _session_value():
+    return hmac.new(_GATE_SECRET.encode(), b"session:v1", hashlib.sha256).hexdigest()[:32]
+
+
+def _session_ok(value):
+    return bool(value) and hmac.compare_digest(value, _session_value())
+
+
+# 免验证链接：房主在管理页生成，当天 24:00（北京时间）自动失效，无需任何 token/cookie
+OPEN_COOKIE = "gto_open"
+_CN_TZ = timezone(timedelta(hours=8))
+
+
+def _open_day():
+    return datetime.now(_CN_TZ).strftime("%Y-%m-%d")
+
+
+def open_token():
+    """当天的免验证口令，跨天自动更换。"""
+    digest = hmac.new(_GATE_SECRET.encode(), f"open:{_open_day()}".encode(), hashlib.sha256).hexdigest()
+    return digest[:16]
+
+
+def _open_valid(key):
+    return bool(key) and hmac.compare_digest(key, open_token())
+
+
+def _seconds_to_midnight():
+    now = datetime.now(_CN_TZ)
+    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(1, int((tomorrow - now).total_seconds()))
+
+
 def _is_local_host(host):
     if not LOCAL_DIRECT:
         return False
@@ -150,7 +188,10 @@ GATE_HTML = """<!DOCTYPE html>
         <button id="copy">复制链接</button>
       </div>
       <div class="row">
+        <button class="primary" id="openlink">生成免验证链接</button>
         <button class="primary" id="open">直接进入</button>
+      </div>
+      <div class="row">
         <button id="force" class="danger">强行结束对局</button>
       </div>
     </div>
@@ -203,6 +244,19 @@ GATE_HTML = """<!DOCTYPE html>
     load();
   };
   $('getlink').onclick = load;
+  $('openlink').onclick = async () => {
+    $('tip').textContent = '';
+    try {
+      const r = await fetch(BASE + '/api/open_link?token=' + encodeURIComponent(pwd), { cache: 'no-store' });
+      if (r.status === 401) { $('tip').textContent = '管理口令已失效，请刷新重试'; return; }
+      const d = await r.json();
+      current = d.url || '';
+      $('url').textContent = current || '获取失败';
+      $('tip').textContent = '免验证链接：无需口令，今天 24:00 自动失效';
+    } catch (e) {
+      $('tip').textContent = '操作失败，请重试';
+    }
+  };
   $('pwd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('login').click(); });
   $('open').onclick = () => { if (current) location.href = current; };
   $('copy').onclick = async () => {
@@ -296,8 +350,8 @@ async def access_gate(request: Request, call_next):
         _is_local_host(request.headers.get("host"))
         or path.rstrip("/") == gate_root
         or path.startswith(gate_root + "/api/")
-        or path.startswith("/access/")
         or path.startswith("/invite/")
+        or path.startswith("/open/")
         or path.startswith("/assets/")
         or path == TEMP_OPEN_PATH
         or path == "/api/health"
@@ -341,7 +395,7 @@ def gate_current(request: Request, token: str = ""):
         return JSONResponse({"detail": "管理口令错误"}, status_code=401)
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
-    return {"url": f"{proto}://{host}/access/{current_token()}"}
+    return {"url": f"{proto}://{host}/invite/{current_token()}"}
 
 
 @app.get(f"/{GATE_ALIAS}/api/refresh")
@@ -351,7 +405,7 @@ def gate_refresh(request: Request, token: str = ""):
         return JSONResponse({"detail": "管理口令错误"}, status_code=401)
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
-    return {"url": f"{proto}://{host}/access/{current_token()}"}
+    return {"url": f"{proto}://{host}/invite/{current_token()}"}
 
 
 @app.post(f"/{GATE_ALIAS}/api/force_end")
@@ -362,17 +416,23 @@ async def gate_force_end(request: Request, token: str = ""):
     await ROOM.force_reset()
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("host") or request.url.netloc
-    return {"url": f"{proto}://{host}/access/{current_token()}"}
+    return {"url": f"{proto}://{host}/invite/{current_token()}"}
+
+
+@app.get(f"/{GATE_ALIAS}/api/open_link")
+def gate_open_link(request: Request, token: str = ""):
+    """生成免验证链接：当天 24:00（北京时间）自动失效。"""
+    if not _admin_ok(request, token):
+        return JSONResponse({"detail": "管理口令错误"}, status_code=401)
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("host") or request.url.netloc
+    return {"url": f"{proto}://{host}/open/{open_token()}"}
 
 
 @app.get("/access/{token}")
-def gate_enter(token: str):
-    # 页面本身始终返回，真正的校验在 WebSocket 握手阶段：
-    # 链接过期后页面能打开，但未认证的设备连不上牌局。
-    index = FRONTEND_DIST / "index.html"
-    if not index.exists():
-        return JSONResponse({"detail": "前端资源未构建，请先执行 npm run build"}, status_code=404)
-    return FileResponse(str(index))
+def access_legacy(token: str):
+    """旧入口已废弃：玩家统一从 /invite/<小时token> 进入。"""
+    return HTMLResponse(GATE_FORBIDDEN_HTML, status_code=403)
 
 
 INVITE_HTML = """<!DOCTYPE html>
@@ -427,15 +487,38 @@ INVITE_HTML = """<!DOCTYPE html>
 </html>"""
 
 
-@app.get("/invite/{admin}", response_class=HTMLResponse)
-def invite_page(admin: str, request: Request):
-    # 仅房主可用固定 ACCESS_TOKEN 打开，用于获取当前小时的邀请链接
-    if not ACCESS_TOKEN or admin != ACCESS_TOKEN:
-        return HTMLResponse(GATE_FORBIDDEN_HTML, status_code=403)
-    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
-    host = request.headers.get("host") or request.url.netloc
-    url = f"{proto}://{host}/access/{current_token()}"
-    return HTMLResponse(INVITE_HTML.replace("__URL__", url))
+@app.get("/invite/{key}")
+def invite_entry(key: str, request: Request):
+    # 1) 房主用固定管理口令打开：显示当前小时的邀请链接
+    if ACCESS_TOKEN and hmac.compare_digest(key, ACCESS_TOKEN):
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+        host = request.headers.get("host") or request.url.netloc
+        url = f"{proto}://{host}/invite/{current_token()}"
+        return HTMLResponse(INVITE_HTML.replace("__URL__", url))
+    # 2) 玩家入口：当前小时 token，或已进入过游戏的设备签名 cookie（整点后刷新仍可进入）
+    if not (_token_valid(key) or _session_ok(request.cookies.get(SESSION_COOKIE))):
+        return HTMLResponse(GATE_EXPIRED_HTML, status_code=403)
+    index = FRONTEND_DIST / "index.html"
+    if not index.exists():
+        return JSONResponse({"detail": "前端资源未构建，请先执行 npm run build"}, status_code=404)
+    response = FileResponse(str(index))
+    response.set_cookie(SESSION_COOKIE, _session_value(), max_age=SESSION_MAX_AGE,
+                        httponly=True, samesite="lax", path="/")
+    return response
+
+
+@app.get("/open/{key}")
+def open_entry(key: str, request: Request):
+    """免验证入口：仅当天有效，24:00 后必须重新生成。"""
+    if not _open_valid(key):
+        return HTMLResponse(GATE_EXPIRED_HTML, status_code=403)
+    index = FRONTEND_DIST / "index.html"
+    if not index.exists():
+        return JSONResponse({"detail": "前端资源未构建，请先执行 npm run build"}, status_code=404)
+    response = FileResponse(str(index))
+    response.set_cookie(OPEN_COOKIE, key, max_age=_seconds_to_midnight(),
+                        httponly=True, samesite="lax", path="/")
+    return response
 
 
 @app.get("/api/health")
@@ -458,7 +541,12 @@ def room_info():
 async def ws_endpoint(ws: WebSocket):
     await ws.accept()
     # 入口 key 有效，或该 uid 曾经成功进入过（刷新/重连不受整点换链接影响）
-    authed = _is_local_host(ws.headers.get("host")) or _token_valid(ws.query_params.get("key"))
+    authed = (
+        _is_local_host(ws.headers.get("host"))
+        or _token_valid(ws.query_params.get("key"))
+        or _session_ok(ws.cookies.get(SESSION_COOKIE))
+        or _open_valid(ws.cookies.get(OPEN_COOKIE))
+    )
     uid = None
     try:
         while True:
@@ -526,7 +614,7 @@ def gate_temp_open():
     """临时免校验入口：仅当天有效，过期后自动拒绝；有效时跳到当前访问地址。"""
     if datetime.now() > TEMP_OPEN_UNTIL:
         return HTMLResponse(GATE_EXPIRED_HTML, status_code=403)
-    return RedirectResponse(f"/access/{current_token()}", status_code=302)
+    return RedirectResponse(f"/invite/{current_token()}", status_code=302)
 
 
 @app.get("/{full_path:path}", include_in_schema=False)

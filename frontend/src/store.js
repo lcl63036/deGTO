@@ -129,9 +129,9 @@ export function toast(msg, level = 'info') {
   pushToast(msg, level)
 }
 
-// 访问后缀校验：直接从页面 URL /access/<key> 中取出，随 WebSocket 带上，不使用 cookie
+// 访问后缀校验：直接从页面 URL /invite/<key> 中取出，随 WebSocket 带上
 function accessKey() {
-  const m = location.pathname.match(/^\/access\/([^/]+)\/?$/)
+  const m = location.pathname.match(/^\/invite\/([^/]+)\/?$/)
   return m ? decodeURIComponent(m[1]) : ''
 }
 
