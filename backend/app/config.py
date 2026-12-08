@@ -8,6 +8,8 @@ APP_PORT = int(os.getenv("PORT") or os.getenv("APP_PORT", "8003"))
 # 访问门禁：固定令牌（留空则每次启动随机生成）、入口别名
 ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
 GATE_ALIAS = os.getenv("GATE_ALIAS", "depoker").strip("/") or "depoker"
+# 部署模式：1=本机直连放行（开发/内网），0=公网部署（关闭本机直通与公网管理入口）
+LOCAL_DIRECT = os.getenv("LOCAL_DIRECT", "1") == "1"
 
 # ---------------- 房间规则 ----------------
 MIN_PLAYERS = 3

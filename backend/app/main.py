@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import ACCESS_TOKEN, APP_HOST, APP_PORT, GATE_ALIAS
+from .config import ACCESS_TOKEN, APP_HOST, APP_PORT, GATE_ALIAS, LOCAL_DIRECT
 from .room import Room
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -83,6 +83,8 @@ def current_token():
 
 
 def _is_local_host(host):
+    if not LOCAL_DIRECT:
+        return False
     name = (host or "").split(":")[0].lower()
     return name in ("127.0.0.1", "localhost")
 
@@ -248,8 +250,8 @@ async def access_gate(request: Request, call_next):
     # 本机直连、私密入口页、入口接口、访问页、静态资源与临时地址放行
     allowed = (
         _is_local_host(request.headers.get("host"))
-        or path.rstrip("/") == gate_root
-        or path.startswith(gate_root + "/api/")
+        or (LOCAL_DIRECT and path.rstrip("/") == gate_root)
+        or (LOCAL_DIRECT and path.startswith(gate_root + "/api/"))
         or path.startswith("/access/")
         or path.startswith("/assets/")
         or path == TEMP_OPEN_PATH
