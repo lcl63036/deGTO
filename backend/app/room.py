@@ -44,8 +44,8 @@ class Player:
         self.eval = None
         self.is_winner = False
         self.fold_reveal = False
-        # 幸运手牌持有者获胜后强制亮牌
-        self.lucky_reveal = False
+        # 娱乐奖励赢家获胜后强制亮牌
+        self.bonus_reveal = False
 
 
 class BlindController:
@@ -233,7 +233,7 @@ class Room:
         showdown_uids = {w["uid"] for w in g.showdown_winners} if g else set()
         if not p.cards:
             shown = []
-        elif p.uid == uid or p.fold_reveal or p.lucky_reveal or (revealed and not p.folded):
+        elif p.uid == uid or p.fold_reveal or p.bonus_reveal or (revealed and not p.folded):
             shown = list(p.cards)
         else:
             shown = ["??"] * len(p.cards)
@@ -261,7 +261,7 @@ class Room:
             "is_bb": bool(g and g.bb_seat == p.seat),
             "is_actor": bool(g and g.acting_uid == p.uid),
             "is_winner": bool(p.is_winner and self.phase == "playing"),
-            "hand": p.eval["name"] if (revealed and p.eval and not p.folded) else "",
+            "hand": p.eval["name"] if ((revealed or p.bonus_reveal) and p.eval and not p.folded) else "",
             "chips_before": p.chips_before,
             "in_hand": bool(g and p.uid in g.hand_uids),
         }

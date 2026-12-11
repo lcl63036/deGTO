@@ -674,12 +674,16 @@ class GameEngine:
         if not winners:
             return [], 0, []
         labels = []
-        if self.revealed:
-            cats = {w.eval["cat"] for w in winners if w.eval}
-            if 8 in cats:
-                labels.append("同花顺")
-            if 7 in cats:
-                labels.append("四条")
+        # 其余玩家全部 Fold、未到摊牌时，用当前公共牌评估赢家牌型，
+        # 保证提前成型的同花顺 / 四条同样计入奖励
+        for w in winners:
+            if w.eval is None and len(w.cards or []) == 2 and self.community:
+                w.eval = C.evaluate_best(list(w.cards) + list(self.community))
+        cats = {w.eval["cat"] for w in winners if w.eval}
+        if 8 in cats:
+            labels.append("同花顺")
+        if 7 in cats:
+            labels.append("四条")
         for w in winners:
             cards = list(w.cards or [])
             if len(cards) != 2:
@@ -704,7 +708,10 @@ class GameEngine:
             participants = len([p for p in self._hp() if not p.left])
             amount = min(participants * self.room.blind.bb, BONUS_BOMB_CAP)
         elif "幸运手牌" in labels:
-            amount = min(sum(p.total_bet for p in self._hp()), BONUS_LUCKY_CAP)
+            # 底池只算对手投入，自己的下注在无人跟注时会被退回，不计入底池
+            won_uids = set(main_uids)
+            others = sum(p.total_bet for p in self._hp() if p.uid not in won_uids)
+            amount = min(others, BONUS_LUCKY_CAP)
         else:
             amount = BONUS_FLAT
         return labels, amount, list(main_uids)
@@ -756,12 +763,13 @@ class GameEngine:
                 if w:
                     w.chips += share + (1 if i < remainder else 0)
 
-        # 幸运手牌持有者获胜：无论摊牌还是其他玩家全部 Fold，都必须亮出底牌
-        if bonus_labels and "幸运手牌" in bonus_labels:
+        # 命中娱乐奖励的赢家必须摊牌：无论摊牌还是其余玩家全部 Fold，
+        # 同花顺 / 四条 / 幸运手牌 / 27 / 炸弹局 收池都要亮出底牌
+        if bonus_labels:
             for u in main_uids:
                 w = self.room.players.get(u)
-                if w and self._lucky_hit(w.cards):
-                    w.lucky_reveal = True
+                if w and w.cards:
+                    w.bonus_reveal = True
 
         for p in hp:
             p.is_winner = p.uid in win_uids

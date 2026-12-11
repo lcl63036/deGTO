@@ -848,7 +848,7 @@ watch(() => state.entIntro, (v) => {
 
     <div class="bomb-pop lucky-pop" v-if="luckyPopupShow">
       <div class="bp-title">🍀 幸运手牌</div>
-      <div class="bp-desc">你的底牌命中幸运手牌 · 收池额外奖励一个底池（上限 3 万）</div>
+      <div class="bp-desc">你的底牌命中幸运手牌 · 收池额外奖励对手投入总额（上限 3 万）</div>
       <div class="bp-desc">获胜后需强制亮牌</div>
     </div>
 
@@ -856,7 +856,7 @@ watch(() => state.entIntro, (v) => {
       <div class="bonus-glow"></div>
       <div class="bonus-title">✦ 娱乐模式开启 ✦</div>
       <div class="ent-intro-rules">
-        <div>同花顺 · 四条 · 27o 各奖励 1 万 · 幸运手牌额外一个底池（上限 3 万）</div>
+        <div>同花顺 · 四条 · 27o 各奖励 1 万 · 幸运手牌额外奖励对手投入总额（上限 3 万）</div>
         <div>炸弹局：参与人数 × 1 个BB（上限 1 万）</div>
       </div>
       <div class="bonus-sub">已公示幸运手牌与炸弹位，D 位轮到炸弹位时触发炸弹池（每人 1 个 BB）</div>

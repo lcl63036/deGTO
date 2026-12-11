@@ -264,7 +264,7 @@ function confirmTransfer(uid) {
         </div>
         <div class="form-row" v-if="cfg.entertainment">
           <div class="status-line" style="text-align: left; margin: 0">
-            娱乐模式固定初始积分 3 万 · 同花顺 / 四条 / 27o 各奖励 1 万积分 · 幸运手牌额外奖励一个底池（上限 3 万）· 炸弹局奖励上限 1 万
+            娱乐模式固定初始积分 3 万 · 同花顺 / 四条 / 27o 各奖励 1 万积分 · 幸运手牌额外奖励1个底池（上限 3 万）· 炸弹局奖励上限 1 万
           </div>
         </div>
         <div class="form-row" v-if="cfg.blind_mode === 'timed'">
