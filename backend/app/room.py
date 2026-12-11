@@ -8,6 +8,7 @@ from .config import (
     DEFAULT_BLIND_MODE, DEFAULT_BLIND_SPEED,
     DEFAULT_BOT_FOLD_REVEAL, DEFAULT_ENTERTAINMENT,
     BLIND_LEVELS, BOT_TYPES, BOT_NAMES, KICK_VOTE_SECONDS,
+    ENTERTAINMENT_CHIPS, FIXED_MODE_CHIPS,
 )
 from .game import GameEngine, STREET_CN
 
@@ -43,6 +44,8 @@ class Player:
         self.eval = None
         self.is_winner = False
         self.fold_reveal = False
+        # 幸运手牌持有者获胜后强制亮牌
+        self.lucky_reveal = False
 
 
 class BlindController:
@@ -230,7 +233,7 @@ class Room:
         showdown_uids = {w["uid"] for w in g.showdown_winners} if g else set()
         if not p.cards:
             shown = []
-        elif p.uid == uid or p.fold_reveal or (revealed and not p.folded):
+        elif p.uid == uid or p.fold_reveal or p.lucky_reveal or (revealed and not p.folded):
             shown = list(p.cards)
         else:
             shown = ["??"] * len(p.cards)
@@ -468,6 +471,10 @@ class Room:
             await self.take_seat(uid, msg.get("seat"))
         elif mtype == "set_ready":
             await self.set_ready(uid, msg.get("ready", True))
+        elif mtype == "transfer_owner":
+            await self.transfer_owner(uid, msg.get("target_uid"))
+        elif mtype == "remind_ready":
+            await self.remind_ready(uid)
         elif mtype == "start_game":
             await self.start_game(uid)
         elif mtype == "reset_room":
@@ -865,6 +872,38 @@ class Room:
         p.ready = bool(ready)
         await self.broadcast_state()
 
+    async def transfer_owner(self, uid, target_uid):
+        """房主转让：仅赛前可操作，对象须为在座真人玩家。"""
+        if uid != self.owner_uid:
+            await self.notify(uid, "只有房主可以转让房主")
+            return
+        if self.phase != "waiting":
+            await self.notify(uid, "对局进行中无法转让房主")
+            return
+        target = self.players.get(target_uid)
+        if not target or target.is_bot or not self._is_seated(target_uid) or target.uid == uid:
+            await self.notify(uid, "转让对象无效")
+            return
+        self.owner_uid = target.uid
+        await self.broadcast_state()
+        await self.notify(target.uid, "你已成为新房主", "success")
+        await self.notify(uid, "已转让房主", "success")
+
+    async def remind_ready(self, uid):
+        """房主提醒未准备的玩家点击准备。"""
+        if uid != self.owner_uid:
+            await self.notify(uid, "只有房主可以提醒准备")
+            return
+        if self.phase != "waiting":
+            return
+        targets = [p for p in self.seated_players() if not p.is_bot and not p.ready]
+        for p in targets:
+            await self.notify(p.uid, "房主提醒：请点击准备", "info")
+        if targets:
+            await self.notify(uid, f"已提醒 {len(targets)} 位玩家准备", "success")
+        else:
+            await self.notify(uid, "所有玩家都已准备", "info")
+
     async def update_config(self, uid, msg):
         if uid != self.owner_uid:
             await self.notify(uid, "只有房主可以修改赛前配置")
@@ -881,11 +920,19 @@ class Room:
         except (TypeError, ValueError):
             await self.notify(uid, "配置参数无效")
             return
-        if not (CHIPS_MIN <= chips <= CHIPS_MAX):
-            await self.notify(uid, f"初始积分需在 {CHIPS_MIN} ~ {CHIPS_MAX} 之间")
-            return
         if mode not in ("timed", "fixed"):
             await self.notify(uid, "底分模式无效")
+            return
+        # 娱乐模式固定为定时 + 快速升档，初始积分固定 3 万
+        if entertainment:
+            mode = "timed"
+            speed = "fast"
+            chips = ENTERTAINMENT_CHIPS
+        # 固定底分模式初始积分固定 1 万
+        elif mode == "fixed":
+            chips = FIXED_MODE_CHIPS
+        if not (CHIPS_MIN <= chips <= CHIPS_MAX):
+            await self.notify(uid, f"初始积分需在 {CHIPS_MIN} ~ {CHIPS_MAX} 之间")
             return
         if speed not in ("normal", "fast"):
             await self.notify(uid, "升盲速度无效")
@@ -893,10 +940,6 @@ class Room:
         if not (0 <= bot_reveal <= 100):
             await self.notify(uid, "机器人弃牌亮牌概率需在 0 ~ 100 之间")
             return
-        # 娱乐模式固定为定时 + 快速升档
-        if entertainment:
-            mode = "timed"
-            speed = "fast"
         self.config = {
             "chips": chips,
             "blind_mode": mode,

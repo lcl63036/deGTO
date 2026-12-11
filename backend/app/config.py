@@ -87,6 +87,11 @@ BOT_THINK_MAX = 1.6
 DEFAULT_ENTERTAINMENT = False  # 娱乐模式：快速升盲 + 幸运手牌 + 炸弹位 + 额外奖励
 BOMB_ANTE_BB = 1               # 炸弹池每人投入的大盲倍数
 BONUS_POTS = 1                 # 命中奖励条件统一额外奖励的底池倍数
+ENTERTAINMENT_CHIPS = 30000    # 娱乐模式固定初始积分
+FIXED_MODE_CHIPS = 10000       # 固定底分模式固定初始积分
+BONUS_FLAT = 10000             # 27 / 同花顺 / 四条 固定奖励积分
+BONUS_BOMB_CAP = 10000         # 炸弹局奖励上限
+BONUS_LUCKY_CAP = 30000        # 幸运手牌奖励上限（仍为一个底池）
 ENTERTAINMENT_END_BB = 10000   # 娱乐模式升到 1 万级别后停止炸弹玩法（比赛继续）
 KICK_VOTE_SECONDS = 30         # 踢真人投票限时（秒）
 

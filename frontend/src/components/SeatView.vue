@@ -187,6 +187,7 @@ onBeforeUnmount(() => {
             <circle class="turn-ring-track" cx="50" cy="50" r="45" />
             <circle
               class="turn-ring-bar"
+              :class="{ urgent: turnLeft !== null && turnLeft <= 5 }"
               cx="50" cy="50" r="45"
               :style="{
                 strokeDasharray: RING_LEN,

@@ -317,6 +317,7 @@ button { font-family: inherit; cursor: pointer; }
 .wtag.ready { background: var(--green-soft); color: var(--green-2); }
 .wtag.owner { background: #fef3c7; color: #b45309; }
 .wtag.ai { background: #efeaff; color: #6a4ecb; }
+.wtag.owner-act { background: #eef2ff; color: #4338ca; border: none; cursor: pointer; font-weight: 700; }
 .plus {
   width: 30px; height: 30px;
   border-radius: 50%;
@@ -667,6 +668,9 @@ button { font-family: inherit; cursor: pointer; }
   transition: stroke-dashoffset 0.25s linear;
 }
 [data-theme="dark"] .turn-ring-bar { stroke: #4ade80; }
+/* 倒计时最后 5 秒：进度环转红提醒 */
+.turn-ring-bar.urgent { stroke: #dc2626; }
+[data-theme="dark"] .turn-ring-bar.urgent { stroke: #f87171; }
 [data-theme="light"] .seat.winner .avatar {
   box-shadow: 0 0 0 3px #d97706, 0 0 18px rgba(217, 119, 6, 0.6);
 }
@@ -1858,6 +1862,16 @@ button { font-family: inherit; cursor: pointer; }
 .bp-title { font-size: 15px; font-weight: 900; color: #b91c1c; letter-spacing: 1px; }
 .bp-desc { margin-top: 4px; font-size: 11px; font-weight: 700; color: #991b1b; }
 
+/* 幸运手牌提示：与炸弹池同款弹窗，改为金色调 */
+.bomb-pop.lucky-pop {
+  top: calc(50% + 96px);
+  background: linear-gradient(160deg, rgba(254, 249, 195, 0.98), rgba(253, 230, 138, 0.97));
+  border-color: #eab308;
+  box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.18), 0 16px 40px rgba(120, 53, 15, 0.28);
+}
+.lucky-pop .bp-title { color: #a16207; }
+.lucky-pop .bp-desc { color: #854d0e; }
+
 /* 踢人投票条 */
 .kick-vote-bar {
   position: absolute;
@@ -2035,6 +2049,12 @@ button { font-family: inherit; cursor: pointer; }
 }
 [data-theme="dark"] .bp-title { color: #fca5a5; }
 [data-theme="dark"] .bp-desc { color: #f87171; }
+[data-theme="dark"] .bomb-pop.lucky-pop {
+  background: linear-gradient(160deg, rgba(62, 48, 12, 0.98), rgba(48, 36, 8, 0.97));
+  border-color: #ca8a04;
+}
+[data-theme="dark"] .lucky-pop .bp-title { color: #fde047; }
+[data-theme="dark"] .lucky-pop .bp-desc { color: #facc15; }
 [data-theme="dark"] .kick-vote-bar {
   background: rgba(28, 35, 48, 0.98);
   border-color: #7f1d1d;

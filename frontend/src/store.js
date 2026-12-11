@@ -71,6 +71,7 @@ export const state = reactive({
   chats: {},
   interaction: null,
   bonusInfo: null,
+  luckyHand: null,
   entIntro: false,
   showRecord: false,
   showResult: false,
@@ -227,6 +228,11 @@ function handle(msg) {
       state.preFold = false
       state.settleInfo = null
       break
+    case 'lucky_hand':
+      // 只有持牌者本人收到：弹出面板提示，获胜后必须亮牌
+      state.luckyHand = { hand_no: msg.hand_no || 0, ts: Date.now() }
+      pushToast('你拿到了幸运手牌，获胜后有额外奖励', 'success')
+      break
     case 'settle_result':
       state.settleInfo = {
         winners: msg.winners || [],
@@ -302,6 +308,14 @@ export function applyJoin(nickname) {
 
 export function setReady(ready) {
   send('set_ready', { ready })
+}
+
+export function transferOwner(targetUid) {
+  send('transfer_owner', { target_uid: targetUid })
+}
+
+export function remindReady() {
+  send('remind_ready')
 }
 
 export function startGame() {

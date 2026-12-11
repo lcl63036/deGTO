@@ -2,7 +2,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import {
   state, setReady, startGame, addBot, removeBot, updateConfig,
-  approveJoin, rejectJoin, toast, leaveTable, takeSeat
+  approveJoin, rejectJoin, toast, leaveTable, takeSeat,
+  transferOwner, remindReady
 } from '../store'
 import { fmt } from '../fmt'
 import ThemeToggle from './ThemeToggle.vue'
@@ -76,10 +77,21 @@ function confirmBot(type) {
 const CHIP_STEP = 10000
 const CHIP_MIN_UI = 10000
 const CHIP_MAX_UI = 100000
+const ENT_CHIPS = 30000
+const FIXED_CHIPS = 10000
+// 娱乐模式固定 3 万、固定底分模式固定 1 万，均不允许调整
+const chipsLocked = computed(() => cfg.entertainment || cfg.blind_mode === 'fixed')
 function adjustChips(delta) {
-  if (!isOwner.value) return
+  if (!isOwner.value || chipsLocked.value) return
   const cur = Number(cfg.chips) || CHIP_MIN_UI
   cfg.chips = Math.min(CHIP_MAX_UI, Math.max(CHIP_MIN_UI, cur + delta * CHIP_STEP))
+}
+
+// 切换底分模式：固定底分时积分锁定为 1 万，切回定时但非娱乐时恢复可调
+function setBlindMode(v) {
+  cfg.blind_mode = v
+  if (v === 'fixed' && !cfg.entertainment) cfg.chips = FIXED_CHIPS
+  else if (v === 'timed' && cfg.entertainment) cfg.chips = ENT_CHIPS
 }
 
 function saveConfig() {
@@ -113,10 +125,11 @@ function setSpeed(v) {
   })
 }
 
-// 娱乐模式开关：立即保存生效（娱乐模式强制快速升档）
+// 娱乐模式开关：立即保存生效（娱乐模式强制快速升档、积分固定 3 万）
 function setEntertainment(v) {
   if (!isOwner.value) return
   cfg.entertainment = v
+  cfg.chips = v ? ENT_CHIPS : (cfg.blind_mode === 'fixed' ? FIXED_CHIPS : Number(cfg.chips))
   updateConfig({
     chips: Number(cfg.chips),
     blind_mode: cfg.blind_mode,
@@ -129,6 +142,15 @@ function setEntertainment(v) {
 
 function initial(s) {
   return s.is_bot ? `AI${s.seat + 1}` : `${s.seat + 1}`
+}
+
+// 房主转让：二次确认，避免误点
+function confirmTransfer(uid) {
+  if (!isOwner.value) return
+  const s = seats.value.find((x) => x.uid === uid)
+  if (!s) return
+  if (!confirm(`确定把房主转让给 ${s.seat + 1} 号座位？转让后你将失去房主权限。`)) return
+  transferOwner(uid)
 }
 </script>
 
@@ -168,6 +190,11 @@ function initial(s) {
               <span v-else class="wtag" :class="{ ready: s.ready }">{{ s.ready ? '已准备' : '未准备' }}</span>
               <span v-if="s.uid === me.uid" class="wtag me">我</span>
               <span v-if="s.uid === room.owner_uid" class="wtag owner">房主</span>
+              <button
+                v-if="isOwner && !s.is_bot && s.uid !== me.uid"
+                class="wtag owner-act"
+                @click.stop="confirmTransfer(s.uid)"
+              >转让房主</button>
             </div>
             <button
               v-if="isOwner && s.is_bot"
@@ -203,13 +230,13 @@ function initial(s) {
           <div class="chips-stepper">
             <button
               class="step-btn"
-              :disabled="Number(cfg.chips) <= CHIP_MIN_UI"
+              :disabled="chipsLocked || Number(cfg.chips) <= CHIP_MIN_UI"
               @click="adjustChips(-1)"
             >−</button>
             <b>{{ fmt(cfg.chips) }}</b>
             <button
               class="step-btn"
-              :disabled="Number(cfg.chips) >= CHIP_MAX_UI"
+              :disabled="chipsLocked || Number(cfg.chips) >= CHIP_MAX_UI"
               @click="adjustChips(1)"
             >+</button>
           </div>
@@ -217,8 +244,8 @@ function initial(s) {
         <div class="form-row">
           <label>底分模式</label>
           <div class="seg">
-            <button :class="{ active: cfg.blind_mode === 'timed' }" @click="cfg.blind_mode = 'timed'">定时提升底分</button>
-            <button :class="{ active: cfg.blind_mode === 'fixed' }" @click="cfg.blind_mode = 'fixed'">固定底分</button>
+            <button :class="{ active: cfg.blind_mode === 'timed' }" @click="setBlindMode('timed')">定时提升底分</button>
+            <button :class="{ active: cfg.blind_mode === 'fixed' }" @click="setBlindMode('fixed')">固定底分</button>
           </div>
         </div>
         <div class="form-row" v-if="cfg.blind_mode === 'timed' && !cfg.entertainment">
@@ -237,7 +264,7 @@ function initial(s) {
         </div>
         <div class="form-row" v-if="cfg.entertainment">
           <div class="status-line" style="text-align: left; margin: 0">
-            开局公示幸运手牌与炸弹位 · 同花顺 / 四条 / 幸运手牌 / 27o / 炸弹局 收池可获额外奖励：炸弹局按参与人数 × 1 BB，其余额外奖励一个底池
+            娱乐模式固定初始积分 3 万 · 同花顺 / 四条 / 27o 各奖励 1 万积分 · 幸运手牌额外奖励一个底池（上限 3 万）· 炸弹局奖励上限 1 万
           </div>
         </div>
         <div class="form-row" v-if="cfg.blind_mode === 'timed'">
@@ -273,6 +300,7 @@ function initial(s) {
       <button class="btn" :class="me.ready ? 'ghost' : 'primary'" @click="setReady(!me.ready)">
         {{ me.ready ? '取消准备' : '准备' }}
       </button>
+      <button v-if="isOwner" class="btn ghost" @click="remindReady">提醒准备</button>
       <button v-if="isOwner" class="btn primary" :disabled="!canStart" @click="startGame">
         开始竞技赛
       </button>

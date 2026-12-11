@@ -455,6 +455,17 @@ watch(() => (hand.value ? hand.value.bomb_pot : false), (v) => {
   bombPopupTimer = setTimeout(() => { bombPopupShow.value = false }, 4200)
 }, { immediate: true })
 
+// 幸运手牌：只通知持牌者本人，弹窗样式与炸弹池一致
+const luckyPopupShow = ref(false)
+let luckyPopupTimer = null
+watch(() => (state.luckyHand ? state.luckyHand.ts : 0), (v) => {
+  if (!v) return
+  luckyPopupShow.value = true
+  sfx('bonus')
+  clearTimeout(luckyPopupTimer)
+  luckyPopupTimer = setTimeout(() => { luckyPopupShow.value = false }, 4200)
+})
+
 // ---------------- 长按头像互动 ----------------
 const seatMenu = ref(null)
 const menuTarget = computed(() => {
@@ -832,15 +843,21 @@ watch(() => state.entIntro, (v) => {
 
     <div class="bomb-pop" v-if="bombPopupShow">
       <div class="bp-title">💣 炸弹池触发</div>
-      <div class="bp-desc">每位玩家投入 1 个 BB · 跳过翻前 · 收池额外奖励参与人数 × 1 个 BB</div>
+      <div class="bp-desc">每位玩家投入 1 个 BB · 跳过翻前 · 收池奖励按参与人数 × 1 个 BB，上限 1 万</div>
+    </div>
+
+    <div class="bomb-pop lucky-pop" v-if="luckyPopupShow">
+      <div class="bp-title">🍀 幸运手牌</div>
+      <div class="bp-desc">你的底牌命中幸运手牌 · 收池额外奖励一个底池（上限 3 万）</div>
+      <div class="bp-desc">获胜后需强制亮牌</div>
     </div>
 
     <div class="bonus-banner ent-intro" v-if="entIntroShow">
       <div class="bonus-glow"></div>
       <div class="bonus-title">✦ 娱乐模式开启 ✦</div>
       <div class="ent-intro-rules">
-        <div>同花顺 · 四条 · 幸运手牌 · 27o · 炸弹局</div>
-        <div>炸弹局：参与人数 × 1 个BB · 其余：额外奖励一个底池</div>
+        <div>同花顺 · 四条 · 27o 各奖励 1 万 · 幸运手牌额外一个底池（上限 3 万）</div>
+        <div>炸弹局：参与人数 × 1 个BB（上限 1 万）</div>
       </div>
       <div class="bonus-sub">已公示幸运手牌与炸弹位，D 位轮到炸弹位时触发炸弹池（每人 1 个 BB）</div>
     </div>

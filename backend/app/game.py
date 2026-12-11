@@ -8,7 +8,7 @@ from . import bots
 from .config import (
     ACTION_TIMEOUT, BOT_THINK_MIN, BOT_THINK_MAX, DEAL_GAP,
     HAND_GAP, NO_HUMAN_GRACE, SETTLE_GAP, SHOWDOWN_GAP, MAX_SEATS, points_for,
-    ENTERTAINMENT_END_BB,
+    ENTERTAINMENT_END_BB, BONUS_FLAT, BONUS_BOMB_CAP, BONUS_LUCKY_CAP,
 )
 
 STREET_CN = {
@@ -234,6 +234,12 @@ class GameEngine:
                     "hand_no": self.hand_no,
                     "cards": p.cards,
                 })
+                # 幸运手牌只私下提示持牌者本人，其他人不可见
+                if self.entertainment and self._lucky_hit(p.cards):
+                    await self.room.manager.send(p.uid, {
+                        "type": "lucky_hand",
+                        "hand_no": self.hand_no,
+                    })
         await self.room.broadcast_state()
         await asyncio.sleep(DEAL_GAP)
 
@@ -306,6 +312,15 @@ class GameEngine:
             bb.last_action = "大底分"
         self.current_bet = max((p.street_bet for p in players), default=0)
         self.min_raise = self.room.blind.bb
+
+    def _lucky_hit(self, cards):
+        """底牌是否为幸运手牌：只比点数，同花色不算。"""
+        if not self.lucky_cards or len(cards or []) != 2:
+            return False
+        ranks = sorted(C.card_rank(c) for c in cards)
+        lucky_ranks = sorted(C.card_rank(c) for c in self.lucky_cards)
+        suits = {C.card_suit(c) for c in cards}
+        return ranks == lucky_ranks and len(suits) == 2
 
     def _draw_entertainment(self, players):
         """娱乐模式：抽取幸运手牌（精确两张底牌）与炸弹位，炸弹位玩家离桌/淘汰后下一手重抽。"""
@@ -665,7 +680,6 @@ class GameEngine:
                 labels.append("同花顺")
             if 7 in cats:
                 labels.append("四条")
-        lucky_ranks = sorted(C.card_rank(c) for c in (self.lucky_cards or []))
         for w in winners:
             cards = list(w.cards or [])
             if len(cards) != 2:
@@ -673,7 +687,7 @@ class GameEngine:
             ranks = sorted(C.card_rank(c) for c in cards)
             suits = {C.card_suit(c) for c in cards}
             # 幸运手牌只看点数；赢家两张底牌同花色时不算
-            if len(lucky_ranks) == 2 and ranks == lucky_ranks and len(suits) == 2 and "幸运手牌" not in labels:
+            if self._lucky_hit(cards) and "幸运手牌" not in labels:
                 labels.append("幸运手牌")
             # 27o：点数 2+7，且两张底牌必须杂色（同花色不算）
             if ranks == [2, 7] and len(suits) == 2 and "27" not in labels:
@@ -682,13 +696,17 @@ class GameEngine:
             labels.insert(0, "炸弹局")
         if not labels:
             return [], 0, []
-        # 普通命中：统一额外奖励「一个底池」，多项命中不叠加
-        # 炸弹局：按本手参与人数 × 1 个大盲发放
+        # 奖励规则（多项命中不叠加，只发一次）：
+        # 炸弹局：参与人数 × 1 个大盲，上限 1 万
+        # 幸运手牌：额外奖励一个底池，上限 3 万
+        # 27 / 同花顺 / 四条：固定奖励 1 万
         if self.bomb_pot:
             participants = len([p for p in self._hp() if not p.left])
-            amount = participants * self.room.blind.bb
+            amount = min(participants * self.room.blind.bb, BONUS_BOMB_CAP)
+        elif "幸运手牌" in labels:
+            amount = min(sum(p.total_bet for p in self._hp()), BONUS_LUCKY_CAP)
         else:
-            amount = sum(p.total_bet for p in self._hp())
+            amount = BONUS_FLAT
         return labels, amount, list(main_uids)
 
     async def _settle(self):
@@ -737,6 +755,13 @@ class GameEngine:
                 w = self.room.players.get(u)
                 if w:
                     w.chips += share + (1 if i < remainder else 0)
+
+        # 幸运手牌持有者获胜：无论摊牌还是其他玩家全部 Fold，都必须亮出底牌
+        if bonus_labels and "幸运手牌" in bonus_labels:
+            for u in main_uids:
+                w = self.room.players.get(u)
+                if w and self._lucky_hit(w.cards):
+                    w.lucky_reveal = True
 
         for p in hp:
             p.is_winner = p.uid in win_uids
