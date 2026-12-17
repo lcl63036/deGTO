@@ -19,8 +19,10 @@ const isRed = computed(() => ['h', 'd'].includes((props.card || '')[1]))
 <template>
   <div class="pcard" :class="[size, { back: isBack, red: !isBack && isRed, hl: highlight && !isBack }]">
     <template v-if="!isBack">
-      <span class="r">{{ rank }}</span>
-      <span class="s">{{ suit }}</span>
+      <span class="idx">
+        <span class="r">{{ rank }}</span>
+      </span>
+      <span class="sb">{{ suit }}</span>
     </template>
   </div>
 </template>
