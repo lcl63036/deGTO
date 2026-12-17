@@ -985,12 +985,15 @@ button { font-family: inherit; cursor: pointer; }
   text-align: center;
 }
 .pcard .r { font-size: 1.4em; line-height: 1; font-weight: 900; }
-.pcard .sb { font-size: 2.6em; line-height: 1; margin-top: -0.16em; }
+.pcard.lg .r { font-size: 19px; }
+.pcard.md .r { font-size: 16px; }
+.pcard.sm .r { font-size: 13px; }
+.pcard .sb { font-size: 2.6em; line-height: 1; margin-top: 0.1em; }
 .pcard.sm .sb { font-size: 2em; }
 .pcard.md .sb { font-size: 2.1em; }
 .pcard.xs { padding: 1px 0; }
-.pcard.xs .r { font-size: 8px; }
-.pcard.xs .sb { font-size: 14px; }
+.pcard.xs .r { font-size: 10px; }
+.pcard.xs .sb { font-size: 13px; }
 .pcard.back {
   background: repeating-linear-gradient(45deg, #e2e8f0 0 5px, #cbd5e1 5px 10px);
   border-color: #cbd5e1;
